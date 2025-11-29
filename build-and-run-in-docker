@@ -1,9 +1,19 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
+[ "${DEBUG:-0}" -eq 1 ] 2>/dev/null && set -x
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# source settings.env and export variables to child processes
+set -a
+. "$script_dir/settings.env"
+set +a
 
 detach=""
-if [ "${1:-}" == "detach" ]; then
-	detach="--detach"
+if [ "${1:-}" = "detach" ]; then
+    detach="--detach"
+elif [ "${DETACH:-}" = "true" ]; then
+    detach="--detach"
 fi
 
 HOST_BIND_PORT=8080
@@ -16,15 +26,15 @@ PROXY_USER_AGENT=${PROXY_USER_AGENT:-https://github.com/cyberang3l/met.api.no-pr
 DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
 
-docker stop met-proxy 2>/dev/null >/dev/null || true
-docker build --target prog_runtime \
-	--tag met-proxy .
+docker stop met-proxy >/dev/null 2>&1 || true
+docker build --target prog_runtime --tag met-proxy .
 docker run --name met-proxy \
-	${detach} \
-	--rm \
-	--publish "${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}/tcp" \
-	--env BIND_PORT="${CONTAINER_BIND_PORT}" \
-	--env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
-	--env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
-	--env DEBUG="${DEBUG}" \
-	met-proxy
+    ${detach} \
+    --rm \
+    --publish "${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}" \
+    --env BIND_PORT="${CONTAINER_BIND_PORT}" \
+    --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
+    --env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
+    --env DEBUG="${DEBUG}" \
+    --label=com.centurylinklabs.watchtower.enable=false \
+    met-proxy
