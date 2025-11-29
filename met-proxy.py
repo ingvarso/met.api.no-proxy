@@ -349,7 +349,7 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
 def parseRequest(qs: MultiMapping[str]) -> Tuple[float, float, str]:
     if 'lat' not in qs or 'lon' not in qs:
         printColor(qs, color=bcolors.RED)
-        raise web.HTTPBadRequest(reason="Error: expecting GET request with lat and lon parameters")
+        raise web.HTTPBadRequest(reason="Error")
 
     lat, lon = float(qs['lat']), float(qs['lon'])
     if lat < -90 or lat > 90 or lon < -180 or lon > 180:
