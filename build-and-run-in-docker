@@ -16,6 +16,8 @@ elif [ "${DETACH:-}" = "true" ]; then
     detach="--detach"
 fi
 
+# Set to 127.0.0.1 in settings.env if a reverse proxy runs on the same host
+HOST_BIND_ADDR=${HOST_BIND_ADDR:-0.0.0.0}
 HOST_BIND_PORT=8080
 CONTAINER_BIND_PORT=8080
 # NOTE: To avoid getting blocked by the API, use a valid user agent!
@@ -27,6 +29,7 @@ DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
 BASE_PATH=${BASE_PATH:-}
 LOCATIONIQ_API_KEY=${LOCATIONIQ_API_KEY:-}
+MAX_LOOKUPS_PER_MINUTE=${MAX_LOOKUPS_PER_MINUTE:-60}
 
 docker stop met-proxy || true
 docker rm met-proxy || true
@@ -34,12 +37,13 @@ docker build --target prog_runtime --tag met-proxy .
 docker run --name met-proxy \
     ${detach} \
     --restart always \
-    --publish "${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}" \
+    --publish "${HOST_BIND_ADDR}:${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}" \
     --env BIND_PORT="${CONTAINER_BIND_PORT}" \
     --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
     --env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
     --env BASE_PATH="${BASE_PATH}" \
     --env LOCATIONIQ_API_KEY="${LOCATIONIQ_API_KEY}" \
+    --env MAX_LOOKUPS_PER_MINUTE="${MAX_LOOKUPS_PER_MINUTE}" \
     --env DEBUG="${DEBUG}" \
     --label=com.centurylinklabs.watchtower.enable=false \
     met-proxy

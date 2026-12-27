@@ -160,3 +160,11 @@ $ curl 'http://localhost:8080/met?lat=59.9679&lon=10.7300' | jq .
 
 The `/cache` and `/cache422` endpoints move along with it (e.g. `/met/cache`), and root
 returns 404.
+
+# Exposing the proxy to the internet
+The proxy has no authentication. If the client can't send a key, a long random `BASE_PATH`
+(e.g. from `uuidgen`) can serve as one. It is kept out of the logs of this proxy, but a
+reverse proxy in front will normally log it. Use HTTPS, or it can be read in transit.
+
+`MAX_LOOKUPS_PER_MINUTE` limits the number of lookups that are not served from the cache.
+Requests above the limit get a 429 response.
