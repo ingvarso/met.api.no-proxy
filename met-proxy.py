@@ -38,7 +38,7 @@ debug = os.environ.get("DEBUG", "0").lower() == "1"
 cacheWebKey = os.environ.get("CACHE_WEB_KEY", "")
 locationIqApiKeyDefault = os.environ.get("LOCATIONIQ_API_KEY", "").strip()
 # Max number of uncached lookups per minute for all clients combined, 0 disables the limit
-maxLookupsPerMinute = int(os.environ.get("MAX_LOOKUPS_PER_MINUTE") or 60)
+maxLookupsPerMinute = int(os.environ.get("MAX_LOOKUPS_PER_MINUTE") or 0)
 # Total timeout in seconds for each request to an external API
 upstreamTimeout = 10
 # Cache time in seconds when part of the weather data is missing due to an upstream error
@@ -419,7 +419,7 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
 def parseRequest(qs: MultiMapping[str]) -> Tuple[float, float, str]:
     if 'lat' not in qs or 'lon' not in qs:
         printColor(f"Missing lat or lon, received parameters: {list(qs.keys())}", color=bcolors.RED)
-        raise web.HTTPBadRequest(reason="Error")
+        raise web.HTTPBadRequest(reason="Error: expecting GET request with lat and lon parameters")
 
     try:
         lat, lon = float(qs['lat']), float(qs['lon'])

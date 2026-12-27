@@ -20,7 +20,7 @@ RUN groupadd --gid $USER_GID $USERNAME \
  && chown -R $USERNAME:$USERNAME /usr/src/app
 
 ENV BIND_PORT=8080
-EXPOSE ${BIND_PORT}
+EXPOSE ${BIND_PORT}/tcp
 
 USER $USERNAME
 

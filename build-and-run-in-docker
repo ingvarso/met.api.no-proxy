@@ -1,23 +1,30 @@
 #!/bin/bash
 set -euo pipefail
-[ "${DEBUG:-0}" -eq 1 ] 2>/dev/null && set -x
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# source settings.env and export variables to child processes
-set -a
-. "$script_dir/settings.env"
-set +a
+# Read the optional settings.env. Variables that are already set in the environment
+# take precedence over the ones in the file.
+if [ -f "$script_dir/settings.env" ]; then
+    environment="$(export -p)"
+    . "$script_dir/settings.env"
+    eval "$environment"
+fi
 
 detach=""
-if [ "${1:-}" = "detach" ]; then
-    detach="--detach"
-elif [ "${DETACH:-}" = "true" ]; then
+if [ "${1:-}" = "detach" ] || [ "${DETACH:-}" = "true" ]; then
     detach="--detach"
 fi
 
-# Set to 127.0.0.1 in settings.env if a reverse proxy runs on the same host
-HOST_BIND_ADDR=${HOST_BIND_ADDR:-0.0.0.0}
+# Remove the container when it stops, unless a restart policy is set
+RESTART_POLICY=${RESTART_POLICY:-}
+lifecycle="--rm"
+if [ -n "${RESTART_POLICY}" ]; then
+    lifecycle="--restart=${RESTART_POLICY}"
+fi
+
+# Set to 127.0.0.1 if a reverse proxy runs on the same host. Default is all addresses.
+HOST_BIND_ADDR=${HOST_BIND_ADDR:-}
 HOST_BIND_PORT=8080
 CONTAINER_BIND_PORT=8080
 # NOTE: To avoid getting blocked by the API, use a valid user agent!
@@ -29,15 +36,16 @@ DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
 BASE_PATH=${BASE_PATH:-}
 LOCATIONIQ_API_KEY=${LOCATIONIQ_API_KEY:-}
-MAX_LOOKUPS_PER_MINUTE=${MAX_LOOKUPS_PER_MINUTE:-60}
+MAX_LOOKUPS_PER_MINUTE=${MAX_LOOKUPS_PER_MINUTE:-0}
 
-docker stop met-proxy || true
-docker rm met-proxy || true
-docker build --target prog_runtime --tag met-proxy .
+docker stop met-proxy >/dev/null 2>&1 || true
+# A container started with a restart policy is not removed when it stops
+docker rm met-proxy >/dev/null 2>&1 || true
+docker build --target prog_runtime --tag met-proxy "$script_dir"
 docker run --name met-proxy \
     ${detach} \
-    --restart always \
-    --publish "${HOST_BIND_ADDR}:${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}" \
+    "${lifecycle}" \
+    --publish "${HOST_BIND_ADDR:+${HOST_BIND_ADDR}:}${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}/tcp" \
     --env BIND_PORT="${CONTAINER_BIND_PORT}" \
     --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
     --env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
