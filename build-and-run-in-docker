@@ -26,11 +26,12 @@ PROXY_USER_AGENT=${PROXY_USER_AGENT:-https://github.com/cyberang3l/met.api.no-pr
 DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
 
-docker stop met-proxy >/dev/null 2>&1 || true
+docker stop met-proxy || true
+docker rm met-proxy || true
 docker build --target prog_runtime --tag met-proxy .
 docker run --name met-proxy \
     ${detach} \
-    --rm \
+    --restart always \
     --publish "${HOST_BIND_PORT}:${CONTAINER_BIND_PORT}" \
     --env BIND_PORT="${CONTAINER_BIND_PORT}" \
     --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
