@@ -32,6 +32,7 @@ maxItemsInCache = int(os.environ.get("MAX_ITEMS_IN_CACHE", 10000))
 maxItemsIn422Cache = int(os.environ.get("MAX_ITEMS_IN_CACHE_422", 100000))
 debug = os.environ.get("DEBUG", "0").lower() == "1"
 cacheWebKey = os.environ.get("CACHE_WEB_KEY", "")
+locationIqApiKeyDefault = os.environ.get("LOCATIONIQ_API_KEY", "").strip()
 
 
 def normalizeBasePath(path: str) -> str:
@@ -292,7 +293,8 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
 
     1. First the nowcast api is queried
     2. If the nowcast query fails, the locationforecast api is queried instead
-    3. If the locationIqApiKey is provided by the requester, we also try to get
+    3. If LOCATIONIQ_API_KEY is set in the environment, or the locationIqApiKey
+       is provided by the requester, we also try to get
        the location name or address that corresponds to the lat, lon of the query.
        If not, the lat, lon is used instead as the "locationName".
     """
@@ -371,7 +373,8 @@ def parseRequest(qs: MultiMapping[str]) -> Tuple[float, float, str]:
     if lat < -90 or lat > 90 or lon < -180 or lon > 180:
         raise web.HTTPBadRequest(reason="Error: lat and lon must be between -90 and 90 and -180 and 180 respectively")
 
-    locationIqKey = qs.get("locationIqApiKey", "")
+    # The key from the environment takes precedence over the one in the request
+    locationIqKey = locationIqApiKeyDefault or qs.get("locationIqApiKey", "")
 
     return lat, lon, locationIqKey
 
@@ -452,7 +455,8 @@ if __name__ == "__main__":
 
     printColor(f"api.met.no proxy started http://{hostName}:{serverPort}{basePath}", color=bcolors.WHITE)
     printColor(f"Default user-agent: '{userAgentDefault}'", color=bcolors.YELLOW)
-    printColor(f"Accepting requests http://{hostName}:{serverPort}{basePath}?lat=XX.XXXX&lon=YY.YYYY&locationIqApiKey=<API-KEY>", color=bcolors.WHITE)
+    locationIqHint = "" if locationIqApiKeyDefault else "&locationIqApiKey=<API-KEY>"
+    printColor(f"Accepting requests http://{hostName}:{serverPort}{basePath}?lat=XX.XXXX&lon=YY.YYYY{locationIqHint}", color=bcolors.WHITE)
 
     # Start the server
     app = web.Application()

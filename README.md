@@ -131,7 +131,16 @@ $ curl 'http://localhost:8080?lat=59.9679&lon=10.7300' | jq .
 ```
 
 If you want to get reverse geocoding information for the provided latitude and longtitude
-you must register for an API key at https://locationiq.com/. This is an optional feature:
+you must register for an API key at https://locationiq.com/. This is an optional feature.
+
+Set the key in `settings.env` to keep it out of the request URL:
+
+```bash
+LOCATIONIQ_API_KEY="<your-api-key>"
+```
+
+If it is not set, the key can be sent with each request instead. The key from `settings.env`
+takes precedence if both are present:
 
 ```bash
 $ curl 'http://localhost:8080?lat=59.9679&lon=10.7300&locationIqApiKey=<your-api-key>' | jq .
