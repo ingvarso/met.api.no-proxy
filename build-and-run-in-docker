@@ -25,6 +25,7 @@ CONTAINER_BIND_PORT=8080
 PROXY_USER_AGENT=${PROXY_USER_AGENT:-https://github.com/cyberang3l/met.api.no-proxy}
 DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
+BASE_PATH=${BASE_PATH:-}
 
 docker stop met-proxy || true
 docker rm met-proxy || true
@@ -36,6 +37,7 @@ docker run --name met-proxy \
     --env BIND_PORT="${CONTAINER_BIND_PORT}" \
     --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
     --env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
+    --env BASE_PATH="${BASE_PATH}" \
     --env DEBUG="${DEBUG}" \
     --label=com.centurylinklabs.watchtower.enable=false \
     met-proxy

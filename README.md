@@ -136,3 +136,18 @@ you must register for an API key at https://locationiq.com/. This is an optional
 ```bash
 $ curl 'http://localhost:8080?lat=59.9679&lon=10.7300&locationIqApiKey=<your-api-key>' | jq .
 ```
+
+# Custom path
+The API is exposed on root by default. Set `BASE_PATH` in `settings.env` to expose it on
+another path:
+
+```bash
+BASE_PATH="/met"
+```
+
+```bash
+$ curl 'http://localhost:8080/met?lat=59.9679&lon=10.7300' | jq .
+```
+
+The `/cache` and `/cache422` endpoints move along with it (e.g. `/met/cache`), and root
+returns 404.

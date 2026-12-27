@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -31,6 +32,21 @@ maxItemsInCache = int(os.environ.get("MAX_ITEMS_IN_CACHE", 10000))
 maxItemsIn422Cache = int(os.environ.get("MAX_ITEMS_IN_CACHE_422", 100000))
 debug = os.environ.get("DEBUG", "0").lower() == "1"
 cacheWebKey = os.environ.get("CACHE_WEB_KEY", "")
+
+
+def normalizeBasePath(path: str) -> str:
+    """
+    Return the path with a leading and no trailing slash, or an empty string for root.
+    """
+    path = path.strip().strip("/")
+    if not path:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*", path):
+        raise ValueError(f"Invalid BASE_PATH: '{path}'")
+    return f"/{path}"
+
+
+basePath = normalizeBasePath(os.environ.get("BASE_PATH", ""))
 
 cacheLock = asyncio.Lock()
 cache = {}
@@ -366,7 +382,7 @@ async def handleCacheInfoRequest(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest()
 
     try:
-        if request.path == "/cache":
+        if request.path == f"{basePath}/cache":
             async with cacheLock:
                 return web.Response(text=json.dumps({str(k): str(v[0]) for k, v in cache.items()}, indent=2), content_type="application/json")
         async with cache422Lock:
@@ -434,15 +450,18 @@ if __name__ == "__main__":
     if debug:
         printColor("Debug enabled", color=bcolors.YELLOW)
 
-    printColor(f"api.met.no proxy started http://{hostName}:{serverPort}", color=bcolors.WHITE)
+    printColor(f"api.met.no proxy started http://{hostName}:{serverPort}{basePath}", color=bcolors.WHITE)
     printColor(f"Default user-agent: '{userAgentDefault}'", color=bcolors.YELLOW)
-    printColor(f"Accepting requests http://{hostName}:{serverPort}?lat=XX.XXXX&lon=YY.YYYY&locationIqApiKey=<API-KEY>", color=bcolors.WHITE)
+    printColor(f"Accepting requests http://{hostName}:{serverPort}{basePath}?lat=XX.XXXX&lon=YY.YYYY&locationIqApiKey=<API-KEY>", color=bcolors.WHITE)
 
     # Start the server
     app = web.Application()
-    app.router.add_get("/", handleRequest)
-    app.router.add_get("/cache", handleCacheInfoRequest)
-    app.router.add_get("/cache422", handleCacheInfoRequest)
+    app.router.add_get(f"{basePath}/", handleRequest)
+    if basePath:
+        # Accept the base path without a trailing slash too
+        app.router.add_get(basePath, handleRequest)
+    app.router.add_get(f"{basePath}/cache", handleCacheInfoRequest)
+    app.router.add_get(f"{basePath}/cache422", handleCacheInfoRequest)
     app.on_startup.append(onStartup)
     app.on_cleanup.append(onCleanup)
     web.run_app(app, host=hostName, port=serverPort)
