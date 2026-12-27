@@ -146,8 +146,40 @@ $ curl 'http://localhost:8080?lat=59.9679&lon=10.7300' | jq .
 ```
 
 If you want to get reverse geocoding information for the provided latitude and longtitude
-you must register for an API key at https://locationiq.com/. This is an optional feature:
+you must register for an API key at https://locationiq.com/. This is an optional feature.
+
+Set the key in `settings.env` to keep it out of the request URL:
+
+```bash
+LOCATIONIQ_API_KEY="<your-api-key>"
+```
+
+If it is not set, the key can be sent with each request instead. The key from `settings.env`
+takes precedence if both are present:
 
 ```bash
 $ curl 'http://localhost:8080?lat=59.9679&lon=10.7300&locationIqApiKey=<your-api-key>' | jq .
 ```
+
+# Custom path
+The API is exposed on root by default. Set `BASE_PATH` in `settings.env` to expose it on
+another path:
+
+```bash
+BASE_PATH="/met"
+```
+
+```bash
+$ curl 'http://localhost:8080/met?lat=59.9679&lon=10.7300' | jq .
+```
+
+The `/cache` and `/cache422` endpoints move along with it (e.g. `/met/cache`), and root
+returns 404.
+
+# Exposing the proxy to the internet
+The proxy has no authentication. If the client can't send a key, a long random `BASE_PATH`
+(e.g. from `uuidgen`) makes the API hard to find. Use HTTPS, or the path can be read in
+transit. Note that the path is written to the logs.
+
+`MAX_LOOKUPS_PER_MINUTE` limits the number of lookups that are not served from the cache, for
+all clients combined. Requests above the limit get a 429 response. There is no limit by default.

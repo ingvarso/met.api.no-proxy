@@ -10,11 +10,12 @@ import re
 import sys
 import time
 import traceback
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from enum import StrEnum
 from http import client
 from pprint import pprint
 from typing import (
+    Deque,
     Dict,
     List,
     Optional,
@@ -35,10 +36,28 @@ maxItemsInCache = int(os.environ.get("MAX_ITEMS_IN_CACHE", 10000))
 maxItemsIn422Cache = int(os.environ.get("MAX_ITEMS_IN_CACHE_422", 100000))
 debug = os.environ.get("DEBUG", "0").lower() == "1"
 cacheWebKey = os.environ.get("CACHE_WEB_KEY", "")
+locationIqApiKeyDefault = os.environ.get("LOCATIONIQ_API_KEY", "").strip()
+# Max number of uncached lookups per minute for all clients combined, 0 disables the limit
+maxLookupsPerMinute = int(os.environ.get("MAX_LOOKUPS_PER_MINUTE") or 0)
 # Total timeout in seconds for each request to an external API
 upstreamTimeout = 10
 # Cache time in seconds when part of the weather data is missing due to an upstream error
 fallbackCacheTime = 60
+
+
+def normalizeBasePath(path: str) -> str:
+    """
+    Return the path with a leading and no trailing slash, or an empty string for root.
+    """
+    path = path.strip().strip("/")
+    if not path:
+        return ""
+    if not re.fullmatch(r"[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*", path):
+        raise ValueError(f"Invalid BASE_PATH: '{path}'")
+    return f"/{path}"
+
+
+basePath = normalizeBasePath(os.environ.get("BASE_PATH", ""))
 
 # The caches are ordered from least to most recently used
 cacheLock = asyncio.Lock()
@@ -301,6 +320,23 @@ def getNveAvalancheWarningIcon(nveAvalancheResp: Dict):
         return None
 
 
+lookupTimes: Deque[float] = deque()
+
+
+def checkLookupLimit():
+    """
+    Protect the quota of the external APIs. Cached responses are not counted.
+    """
+    if maxLookupsPerMinute <= 0:
+        return
+    now = time.monotonic()
+    while lookupTimes and lookupTimes[0] <= now - 60:
+        lookupTimes.popleft()
+    if len(lookupTimes) >= maxLookupsPerMinute:
+        raise web.HTTPTooManyRequests(headers={"Retry-After": "60"})
+    lookupTimes.append(now)
+
+
 async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIqApiKey: str, session: aiohttp.ClientSession) -> bytes:
     """
     Function that will try to fetch all the information, compact it, and return in
@@ -308,7 +344,8 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
 
     1. First the nowcast api is queried
     2. If the nowcast query fails, the locationforecast api is queried instead
-    3. If the locationIqApiKey is provided by the requester, we also try to get
+    3. If LOCATIONIQ_API_KEY is set in the environment, or the locationIqApiKey
+       is provided by the requester, we also try to get
        the location name or address that corresponds to the lat, lon of the query.
        If not, the lat, lon is used instead as the "locationName".
     """
@@ -407,7 +444,8 @@ def parseRequest(qs: MultiMapping[str]) -> Tuple[float, float, str]:
     # bypassed by varying the remaining decimals. Adding 0.0 turns -0.0 into 0.0.
     lat, lon = round(lat, 4) + 0.0, round(lon, 4) + 0.0
 
-    locationIqKey = qs.get("locationIqApiKey", "")
+    # The key from the environment takes precedence over the one in the request
+    locationIqKey = locationIqApiKeyDefault or qs.get("locationIqApiKey", "")
 
     return lat, lon, locationIqKey
 
@@ -418,7 +456,7 @@ async def handleCacheInfoRequest(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest()
 
     try:
-        if request.path == "/cache":
+        if request.path == f"{basePath}/cache":
             async with cacheLock:
                 return web.Response(text=json.dumps({str(k): str(v[0]) for k, v in cache.items()}, indent=2), content_type="application/json")
         async with cache422Lock:
@@ -450,6 +488,7 @@ async def handleRequest(request: web.Request) -> web.Response:
                 cache.move_to_end((lat, lon))
 
         if data is None or dataExpires < time.time():
+            checkLookupLimit()
             data = await getHolisticResponse(lat, lon, userAgent, locationIqApiKey, request.app['client_session'])
         else:
             printColor(f"Serving cached data for {request.path_qs} - cache expires in {int(dataExpires - time.time())} seconds", color=bcolors.YELLOW)
@@ -488,15 +527,19 @@ if __name__ == "__main__":
     if debug:
         printColor("Debug enabled", color=bcolors.YELLOW)
 
-    printColor(f"api.met.no proxy started http://{hostName}:{serverPort}", color=bcolors.WHITE)
+    printColor(f"api.met.no proxy started http://{hostName}:{serverPort}{basePath}", color=bcolors.WHITE)
     printColor(f"Default user-agent: '{userAgentDefault}'", color=bcolors.YELLOW)
-    printColor(f"Accepting requests http://{hostName}:{serverPort}?lat=XX.XXXX&lon=YY.YYYY&locationIqApiKey=<API-KEY>", color=bcolors.WHITE)
+    locationIqHint = "" if locationIqApiKeyDefault else "&locationIqApiKey=<API-KEY>"
+    printColor(f"Accepting requests http://{hostName}:{serverPort}{basePath}?lat=XX.XXXX&lon=YY.YYYY{locationIqHint}", color=bcolors.WHITE)
 
     # Start the server
     app = web.Application()
-    app.router.add_get("/", handleRequest)
-    app.router.add_get("/cache", handleCacheInfoRequest)
-    app.router.add_get("/cache422", handleCacheInfoRequest)
+    app.router.add_get(f"{basePath}/", handleRequest)
+    if basePath:
+        # Accept the base path without a trailing slash too
+        app.router.add_get(basePath, handleRequest)
+    app.router.add_get(f"{basePath}/cache", handleCacheInfoRequest)
+    app.router.add_get(f"{basePath}/cache422", handleCacheInfoRequest)
     app.on_startup.append(onStartup)
     app.on_cleanup.append(onCleanup)
     web.run_app(app, host=hostName, port=serverPort)

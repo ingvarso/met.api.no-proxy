@@ -34,6 +34,9 @@ CONTAINER_BIND_PORT=8080
 PROXY_USER_AGENT=${PROXY_USER_AGENT:-https://github.com/cyberang3l/met.api.no-proxy}
 DEBUG=${DEBUG:-0}
 CACHE_WEB_KEY=${CACHE_WEB_KEY:-}
+BASE_PATH=${BASE_PATH:-}
+LOCATIONIQ_API_KEY=${LOCATIONIQ_API_KEY:-}
+MAX_LOOKUPS_PER_MINUTE=${MAX_LOOKUPS_PER_MINUTE:-0}
 
 docker stop met-proxy >/dev/null 2>&1 || true
 # A container started with a restart policy is not removed when it stops
@@ -46,5 +49,8 @@ docker run --name met-proxy \
     --env BIND_PORT="${CONTAINER_BIND_PORT}" \
     --env PROXY_USER_AGENT="${PROXY_USER_AGENT}" \
     --env CACHE_WEB_KEY="${CACHE_WEB_KEY}" \
+    --env BASE_PATH="${BASE_PATH}" \
+    --env LOCATIONIQ_API_KEY="${LOCATIONIQ_API_KEY}" \
+    --env MAX_LOOKUPS_PER_MINUTE="${MAX_LOOKUPS_PER_MINUTE}" \
     --env DEBUG="${DEBUG}" \
     met-proxy
