@@ -10,7 +10,7 @@ import re
 import sys
 import time
 import traceback
-from collections import deque
+from collections import OrderedDict, deque
 from enum import StrEnum
 from http import client
 from pprint import pprint
@@ -59,13 +59,25 @@ def normalizeBasePath(path: str) -> str:
 
 basePath = normalizeBasePath(os.environ.get("BASE_PATH", ""))
 
+# The caches are ordered from least to most recently used
 cacheLock = asyncio.Lock()
-cache = {}
+cache = OrderedDict()
 
 # Nowcast returns 422 if the location is outside the Nordics (Norway, Sweden, Denmark, Finland)
 # Cache those responses in a different cache table indefinitely as long as the cache size is below the limit.
 cache422Lock = asyncio.Lock()
-cache422 = {}
+cache422 = OrderedDict()
+
+
+def addToCache(table: OrderedDict, key: Tuple, value, maxItems: int):
+    """
+    Add or update an item, and remove the least recently used items if the cache is full.
+    """
+    table[key] = value
+    table.move_to_end(key)
+    while len(table) > maxItems:
+        table.popitem(last=False)
+
 
 async def cleanupCacheTask():
     while True:
@@ -345,6 +357,8 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
     nowcast = {}
     async with cache422Lock:
         outsideNowcastArea = (lat, lon, MetAPIType.NOWCAST) in cache422
+        if outsideNowcastArea:
+            cache422.move_to_end((lat, lon, MetAPIType.NOWCAST))
     if not outsideNowcastArea:
         # Do not hold the lock during the request, as that would block all other clients
         try:
@@ -355,9 +369,7 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
             if isinstance(e, aiohttp.ClientResponseError) and e.status == 422:
                 printColor(f"Received 422 nowcast response for {lat}, {lon} - adding location to cache422", color=bcolors.RED)
                 async with cache422Lock:
-                    if len(cache422) >= maxItemsIn422Cache:
-                        cache422.popitem()
-                    cache422[(lat, lon, MetAPIType.NOWCAST)] = True
+                    addToCache(cache422, (lat, lon, MetAPIType.NOWCAST), True, maxItemsIn422Cache)
             else:
                 printColor(f"Nowcast request failed: {type(e).__name__}: {e}", color=bcolors.RED)
                 expireTimes.append(fallbackExpire)
@@ -410,9 +422,7 @@ async def getHolisticResponse(lat: float, lon: float, userAgent: str, locationIq
 
     printColor(f"Caching response - cache will be valid for {int(expireTimestamp - time.time())} seconds", color=bcolors.YELLOW)
     async with cacheLock:
-        if len(cache) >= maxItemsInCache:
-            cache.popitem()
-        cache[(lat, lon)] = (expireTimestamp, respBytes)
+        addToCache(cache, (lat, lon), (expireTimestamp, respBytes), maxItemsInCache)
     return respBytes
 
 
@@ -477,6 +487,8 @@ async def handleRequest(request: web.Request) -> web.Response:
 
         async with cacheLock:
             dataExpires, data = cache.get((lat, lon), (None, None))
+            if data is not None:
+                cache.move_to_end((lat, lon))
 
         if data is None or dataExpires < time.time():
             checkLookupLimit()
